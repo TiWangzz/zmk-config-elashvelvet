@@ -42,6 +42,7 @@ struct xy_arrow_data {
     int32_t acc_y;
     int32_t release_delay_ms;
     int64_t last_event_ms;
+    int64_t last_release_ms;
     bool held[XY_ARROW_DIR_COUNT];
     struct k_work_delayable release_work;
 };
@@ -54,14 +55,21 @@ static const uint32_t arrow_keys[XY_ARROW_DIR_COUNT] = {
 };
 
 static void press_dir(struct xy_arrow_data *data, enum xy_arrow_dir dir) {
-    if (!data->held[dir]) {
-        data->held[dir] = true;
-        zmk_hid_keyboard_press(arrow_keys[dir]);
-        zmk_endpoint_send_report(HID_USAGE_KEY);
+    if (data->held[dir]) {
+        /* 已经按下，等它自己释放，不再续期——否则会像"一直按住" */
+        return;
     }
-    /* 持续移动时不断延后释放时间，形成“移动期间一直按住”的感觉 */
+    if ((k_uptime_get() - data->last_release_ms) <
+        CONFIG_ZMK_INPUT_PROCESSOR_XY_ARROW_TAP_COOLDOWN_MS) {
+        /* 冷却期内忽略，避免连发过快 */
+        return;
+    }
+    data->held[dir] = true;
+    zmk_hid_keyboard_press(arrow_keys[dir]);
+    zmk_endpoint_send_report(HID_USAGE_KEY);
     k_work_reschedule(&data->release_work, K_MSEC(data->release_delay_ms));
 }
+
 
 static void release_work_cb(struct k_work *work) {
     struct k_work_delayable *dwork = k_work_delayable_from_work(work);
