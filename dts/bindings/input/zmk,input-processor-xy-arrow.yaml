@@ -21,7 +21,6 @@ properties:
 
   swallow-input:
     type: boolean
-    default: true
     description: |
       Consume the movement event so the desktop pointer does not move.
       Disable to emit arrow keys while the pointer keeps moving.
