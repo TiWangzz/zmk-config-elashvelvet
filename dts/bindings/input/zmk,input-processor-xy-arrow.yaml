@@ -1,0 +1,27 @@
+description: |
+  Convert pointing device XY movement into arrow key taps.
+  Accumulated movement crossing the threshold emits one arrow key press.
+
+compatible: "zmk,input-processor-xy-arrow"
+
+include: base.yaml
+
+properties:
+  "#input-processor-cells":
+    type: int
+    required: true
+    const: 0
+
+  release-delay-ms:
+    type: int
+    default: 15
+    description: |
+      How long an emitted arrow key stays pressed after the last movement
+      event, in milliseconds. Larger values feel more like "holding" the key.
+
+  swallow-input:
+    type: boolean
+    default: true
+    description: |
+      Consume the movement event so the desktop pointer does not move.
+      Disable to emit arrow keys while the pointer keeps moving.

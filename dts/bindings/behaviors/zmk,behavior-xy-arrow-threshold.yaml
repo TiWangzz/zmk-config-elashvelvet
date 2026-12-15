@@ -1,0 +1,13 @@
+description: |
+  Set the threshold of the XY movement to arrow key input processor.
+
+  `&xy_arrow_threshold <value>` sets the accumulated movement needed per
+  arrow key tap. A value of 0 restores the Kconfig default.
+
+compatible: "zmk,behavior-xy-arrow-threshold"
+
+properties:
+  "#binding-cells":
+    type: int
+    required: true
+    const: 1

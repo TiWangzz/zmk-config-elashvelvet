@@ -1,0 +1,33 @@
+config ZMK_INPUT_PROCESSOR_XY_ARROW
+    bool "Pointing device XY movement to arrow keys"
+    depends on ZMK_POINTING
+    default y
+    help
+      把指点设备（轨迹球）的 REL_X/REL_Y 位移累积到阈值后，
+      转换成一次方向键敲击，并吞掉原本的鼠标移动事件。
+
+if ZMK_INPUT_PROCESSOR_XY_ARROW
+
+config ZMK_INPUT_PROCESSOR_XY_ARROW_THRESHOLD
+    int "Default threshold (accumulated movement per arrow tap)"
+    range 2 200
+    default 20
+    help
+      出厂默认阈值。运行时可通过 keymap 中的
+      &xy_arrow_threshold <数值> 修改，并保存到 NVS。
+
+config ZMK_INPUT_PROCESSOR_XY_ARROW_THRESHOLD_MIN
+    int "Minimum adjustable threshold"
+    default 2
+
+config ZMK_INPUT_PROCESSOR_XY_ARROW_THRESHOLD_MAX
+    int "Maximum adjustable threshold"
+    default 200
+
+config ZMK_INPUT_PROCESSOR_XY_ARROW_SAVE_DELAY_MS
+    int "Debounce before persisting the threshold to NVS (ms)"
+    default 1000
+    help
+      连续调整阈值时只落盘一次，避免频繁擦写 NVS。
+
+endif
