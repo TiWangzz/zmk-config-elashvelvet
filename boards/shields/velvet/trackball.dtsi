@@ -56,5 +56,10 @@
                 <&zip_xy_to_scroll_mapper &scroll_runtime_input_processor>,
                 <&zip_scroll_transform INPUT_TRANSFORM_Y_INVERT>;
         };
+        /* 按住 MOUSE 层（&mo 2）时，轨迹球变成方向键 */
+        arrows {
+            layers = <2>;
+            input-processors = <&xy_arrow>;
+        };
     };
 };
