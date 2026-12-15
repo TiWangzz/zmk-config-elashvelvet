@@ -110,11 +110,14 @@ static int xy_arrow_handle_event(const struct device *dev, struct input_event *e
         return ZMK_INPUT_PROC_CONTINUE;
     }
 
-    /* 手离开轨迹球一段时间后清空累积量，避免残留量在下次进入本层时误触发 */
+    /* 手停下来（超过 rearm-idle-ms 没有位移）才清空累积量并重新武装。
+     * 这样“拨一下”只产生一格方向键，不会像按住方向键那样连续飞；
+     * 同时也避免残留量在下次进入本层时误触发。 */
     int64_t now = k_uptime_get();
-    if (now - data->last_event_ms > 250) {
+    if (now - data->last_event_ms > CONFIG_ZMK_INPUT_PROCESSOR_XY_ARROW_REARM_IDLE_MS) {
         data->acc_x = 0;
         data->acc_y = 0;
+        data->armed = true;
     }
     data->last_event_ms = now;
 
@@ -130,20 +133,25 @@ static int xy_arrow_handle_event(const struct device *dev, struct input_event *e
         return ZMK_INPUT_PROC_CONTINUE;
     }
 
-    if (data->acc_x >= threshold) {
-        data->acc_x -= threshold;
-        press_dir(data, XY_ARROW_RIGHT);
-    } else if (data->acc_x <= -threshold) {
-        data->acc_x += threshold;
-        press_dir(data, XY_ARROW_LEFT);
-    }
-
-    if (data->acc_y >= threshold) {
-        data->acc_y -= threshold;
-        press_dir(data, XY_ARROW_DOWN);
-    } else if (data->acc_y <= -threshold) {
-        data->acc_y += threshold;
-        press_dir(data, XY_ARROW_UP);
+    /* 未武装（这一次拨动的键已经敲过）时只累计、不触发 */
+    if (data->armed) {
+        if (data->acc_x >= threshold) {
+            data->acc_x -= threshold;
+            data->armed = false;
+            press_dir(data, XY_ARROW_RIGHT);
+        } else if (data->acc_x <= -threshold) {
+            data->acc_x += threshold;
+            data->armed = false;
+            press_dir(data, XY_ARROW_LEFT);
+        } else if (data->acc_y >= threshold) {
+            data->acc_y -= threshold;
+            data->armed = false;
+            press_dir(data, XY_ARROW_DOWN);
+        } else if (data->acc_y <= -threshold) {
+            data->acc_y += threshold;
+            data->armed = false;
+            press_dir(data, XY_ARROW_UP);
+        }
     }
 
     return config->swallow ? ZMK_INPUT_PROC_STOP : ZMK_INPUT_PROC_CONTINUE;
@@ -158,6 +166,8 @@ static int xy_arrow_init(const struct device *dev) {
     struct xy_arrow_data *data = dev->data;
 
     data->release_delay_ms = config->release_delay_ms;
+    data->last_release_ms = 0;
+    data->armed = true;
     k_work_init_delayable(&data->release_work, release_work_cb);
     return 0;
 }
