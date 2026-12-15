@@ -58,7 +58,7 @@ static const uint32_t arrow_keys[XY_ARROW_DIR_COUNT] = {
 
 static void press_dir(struct xy_arrow_data *data, enum xy_arrow_dir dir) {
     if (data->held[dir]) {
-        /* 已经按下，等它自己释放，不再续期——否则会像"一直按住" */
+        /* 已经按下，等它自己释放，不再续期——续期会造成“一直按住” */
         return;
     }
     if ((k_uptime_get() - data->last_release_ms) <
@@ -71,7 +71,6 @@ static void press_dir(struct xy_arrow_data *data, enum xy_arrow_dir dir) {
     zmk_endpoint_send_report(HID_USAGE_KEY);
     k_work_reschedule(&data->release_work, K_MSEC(data->release_delay_ms));
 }
-
 
 static void release_work_cb(struct k_work *work) {
     struct k_work_delayable *dwork = k_work_delayable_from_work(work);
@@ -86,9 +85,9 @@ static void release_work_cb(struct k_work *work) {
         }
     }
     /* 停止移动后清空累积量，避免细碎抖动被攒成一次误触 */
-    data->last_release_ms = k_uptime_get();
     data->acc_x = 0;
     data->acc_y = 0;
+    data->last_release_ms = k_uptime_get();
 
     if (changed) {
         zmk_endpoint_send_report(HID_USAGE_KEY);
