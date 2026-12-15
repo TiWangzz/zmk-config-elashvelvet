@@ -36,4 +36,12 @@ config ZMK_INPUT_PROCESSOR_XY_ARROW_TAP_COOLDOWN_MS
     default 30
     help
       两次方向键敲击之间的最小间隔，避免同一次移动刷出过高的连发频率。
+config ZMK_INPUT_PROCESSOR_XY_ARROW_REARM_IDLE_MS
+    int "Idle time required before the next arrow tap is allowed (ms)"
+    range 0 1000
+    default 100
+    help
+      轨迹球停止移动超过该时长之后，才允许再触发下一次方向键，
+      即“拨一下走一格”，不会像按住方向键那样连续移动。
+      设为 0 会退回“持续移动就持续连发”的行为。
 endif
