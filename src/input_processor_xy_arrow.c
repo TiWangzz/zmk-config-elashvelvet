@@ -4,6 +4,9 @@
  * 把指点设备的 REL_X / REL_Y 位移累积起来，超过阈值就敲一次方向键，
  * 并返回 ZMK_INPUT_PROC_STOP 吞掉原始移动事件（桌面光标不会动）。
  *
+ * 按键通过 ZMK 事件系统发出（与物理按键 &kp 走同一路径），
+ * HID 报告由 ZMK 核心统一管理，避免 release 报告丢失导致按键"粘住"。
+ *
  * SPDX-License-Identifier: MIT
  */
 #define DT_DRV_COMPAT zmk_input_processor_xy_arrow
@@ -16,13 +19,17 @@
 
 #include <drivers/input_processor.h>
 
-#include <zmk/endpoints.h>
-#include <zmk/hid.h>
 #include <zmk/keys.h>
+#include <zmk/event_manager.h>
+#include <zmk/events/keycode_state_changed.h>
 
 #include "xy_arrow.h"
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
+
+/* 按键最短按住时间：给 BLE/USB 足够时间把 press 和 release 两个报告都送出去。
+ * 15ms 在 BLE 连接间隔下可能只有 1 个报告窗口，release 容易被丢弃。 */
+#define XY_ARROW_MIN_HOLD_MS 40
 
 enum xy_arrow_dir {
     XY_ARROW_UP = 0,
@@ -68,51 +75,41 @@ static void press_dir(struct xy_arrow_data *data, enum xy_arrow_dir dir) {
         return;
     }
     data->held[dir] = true;
-    zmk_hid_keyboard_press(arrow_keys[dir]);
-    zmk_endpoint_send_report(HID_USAGE_KEY);
+    /* 走 ZMK 标准按键事件路径（与 &kp 相同），HID 报告由核心统一管理 */
+    raise_zmk_keycode_state_changed_from_encoded(arrow_keys[dir], true, k_uptime_get());
     k_work_reschedule(&data->release_work, K_MSEC(data->release_delay_ms));
 }
 
 static void release_work_cb(struct k_work *work) {
     struct k_work_delayable *dwork = k_work_delayable_from_work(work);
     struct xy_arrow_data *data = CONTAINER_OF(dwork, struct xy_arrow_data, release_work);
-    bool changed = false;
 
     for (int i = 0; i < XY_ARROW_DIR_COUNT; i++) {
         if (data->held[i]) {
             data->held[i] = false;
-            zmk_hid_keyboard_release(arrow_keys[i]);
-            changed = true;
+            raise_zmk_keycode_state_changed_from_encoded(arrow_keys[i], false,
+                                                         k_uptime_get());
         }
     }
     data->last_release_ms = k_uptime_get();
-
-    if (changed) {
-        zmk_endpoint_send_report(HID_USAGE_KEY);
-    }
 }
 
 /* 轨迹球停止上报超过 REARM_IDLE_MS：强制释放残留按键，清空累积量，重新武装 */
 static void rearm_work_cb(struct k_work *work) {
     struct k_work_delayable *dwork = k_work_delayable_from_work(work);
     struct xy_arrow_data *data = CONTAINER_OF(dwork, struct xy_arrow_data, rearm_work);
-    bool changed = false;
 
     /* 安全网：确保不会出现按键"粘住"的情况 */
     for (int i = 0; i < XY_ARROW_DIR_COUNT; i++) {
         if (data->held[i]) {
             data->held[i] = false;
-            zmk_hid_keyboard_release(arrow_keys[i]);
-            changed = true;
+            raise_zmk_keycode_state_changed_from_encoded(arrow_keys[i], false,
+                                                         k_uptime_get());
         }
     }
     data->acc_x = 0;
     data->acc_y = 0;
     data->armed = true;
-
-    if (changed) {
-        zmk_endpoint_send_report(HID_USAGE_KEY);
-    }
 }
 
 static int xy_arrow_handle_event(const struct device *dev, struct input_event *event,
@@ -179,7 +176,8 @@ static int xy_arrow_init(const struct device *dev) {
     const struct xy_arrow_config *config = dev->config;
     struct xy_arrow_data *data = dev->data;
 
-    data->release_delay_ms = config->release_delay_ms;
+    /* 按住时间取 DTS 配置与最小值中的较大者 */
+    data->release_delay_ms = MAX(config->release_delay_ms, XY_ARROW_MIN_HOLD_MS);
     /* 确保首次触发不会被冷却期误吞 */
     data->last_release_ms = -(int64_t)CONFIG_ZMK_INPUT_PROCESSOR_XY_ARROW_TAP_COOLDOWN_MS;
     data->armed = true;
