@@ -43,6 +43,8 @@ struct xy_arrow_data {
     int32_t release_delay_ms;
     int64_t last_event_ms;
     int64_t last_release_ms;
+    /* 是否允许再触发下一次：一次拨动只敲一格，手停下来才重新武装 */
+    bool armed;
     bool held[XY_ARROW_DIR_COUNT];
     struct k_work_delayable release_work;
 };
