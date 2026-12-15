@@ -84,6 +84,7 @@ static void release_work_cb(struct k_work *work) {
         }
     }
     /* 停止移动后清空累积量，避免细碎抖动被攒成一次误触 */
+    data->last_release_ms = k_uptime_get();
     data->acc_x = 0;
     data->acc_y = 0;
 
