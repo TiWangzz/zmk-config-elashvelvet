@@ -41,12 +41,13 @@ struct xy_arrow_data {
     int32_t acc_x;
     int32_t acc_y;
     int32_t release_delay_ms;
-    int64_t last_event_ms;
     int64_t last_release_ms;
     /* 是否允许再触发下一次：一次拨动只敲一格，手停下来才重新武装 */
     bool armed;
     bool held[XY_ARROW_DIR_COUNT];
     struct k_work_delayable release_work;
+    /* 空闲检测计时器：停止滚动后自动重新武装 */
+    struct k_work_delayable rearm_work;
 };
 
 static const uint32_t arrow_keys[XY_ARROW_DIR_COUNT] = {
@@ -58,12 +59,12 @@ static const uint32_t arrow_keys[XY_ARROW_DIR_COUNT] = {
 
 static void press_dir(struct xy_arrow_data *data, enum xy_arrow_dir dir) {
     if (data->held[dir]) {
-        /* 已经按下，等它自己释放，不再续期——续期会造成“一直按住” */
+        /* 已经按下，等它自己释放 */
         return;
     }
     if ((k_uptime_get() - data->last_release_ms) <
         CONFIG_ZMK_INPUT_PROCESSOR_XY_ARROW_TAP_COOLDOWN_MS) {
-        /* 冷却期内忽略，避免连发过快 */
+        /* 冷却期内忽略 */
         return;
     }
     data->held[dir] = true;
@@ -84,10 +85,30 @@ static void release_work_cb(struct k_work *work) {
             changed = true;
         }
     }
-    /* 停止移动后清空累积量，避免细碎抖动被攒成一次误触 */
+    data->last_release_ms = k_uptime_get();
+
+    if (changed) {
+        zmk_endpoint_send_report(HID_USAGE_KEY);
+    }
+}
+
+/* 轨迹球停止上报超过 REARM_IDLE_MS：强制释放残留按键，清空累积量，重新武装 */
+static void rearm_work_cb(struct k_work *work) {
+    struct k_work_delayable *dwork = k_work_delayable_from_work(work);
+    struct xy_arrow_data *data = CONTAINER_OF(dwork, struct xy_arrow_data, rearm_work);
+    bool changed = false;
+
+    /* 安全网：确保不会出现按键"粘住"的情况 */
+    for (int i = 0; i < XY_ARROW_DIR_COUNT; i++) {
+        if (data->held[i]) {
+            data->held[i] = false;
+            zmk_hid_keyboard_release(arrow_keys[i]);
+            changed = true;
+        }
+    }
     data->acc_x = 0;
     data->acc_y = 0;
-    data->last_release_ms = k_uptime_get();
+    data->armed = true;
 
     if (changed) {
         zmk_endpoint_send_report(HID_USAGE_KEY);
@@ -109,17 +130,6 @@ static int xy_arrow_handle_event(const struct device *dev, struct input_event *e
         return ZMK_INPUT_PROC_CONTINUE;
     }
 
-    /* 手停下来（超过 rearm-idle-ms 没有位移）才清空累积量并重新武装。
-     * 这样“拨一下”只产生一格方向键，不会像按住方向键那样连续飞；
-     * 同时也避免残留量在下次进入本层时误触发。 */
-    int64_t now = k_uptime_get();
-    if (now - data->last_event_ms > CONFIG_ZMK_INPUT_PROCESSOR_XY_ARROW_REARM_IDLE_MS) {
-        data->acc_x = 0;
-        data->acc_y = 0;
-        data->armed = true;
-    }
-    data->last_event_ms = now;
-
     switch (event->code) {
     case INPUT_REL_X:
         data->acc_x += event->value;
@@ -132,7 +142,12 @@ static int xy_arrow_handle_event(const struct device *dev, struct input_event *e
         return ZMK_INPUT_PROC_CONTINUE;
     }
 
-    /* 未武装（这一次拨动的键已经敲过）时只累计、不触发 */
+    /* 每次位移事件都重置空闲计时器。
+     * 只有传感器停止上报时，计时器才会触发 → 重新武装。
+     * 这样"持续滚动中"绝不会重新武装，"拨一下"只产生一格方向键。 */
+    k_work_reschedule(&data->rearm_work,
+                      K_MSEC(CONFIG_ZMK_INPUT_PROCESSOR_XY_ARROW_REARM_IDLE_MS));
+
     if (data->armed) {
         if (data->acc_x >= threshold) {
             data->acc_x -= threshold;
@@ -165,9 +180,11 @@ static int xy_arrow_init(const struct device *dev) {
     struct xy_arrow_data *data = dev->data;
 
     data->release_delay_ms = config->release_delay_ms;
-    data->last_release_ms = 0;
+    /* 确保首次触发不会被冷却期误吞 */
+    data->last_release_ms = -(int64_t)CONFIG_ZMK_INPUT_PROCESSOR_XY_ARROW_TAP_COOLDOWN_MS;
     data->armed = true;
     k_work_init_delayable(&data->release_work, release_work_cb);
+    k_work_init_delayable(&data->rearm_work, rearm_work_cb);
     return 0;
 }
 
