@@ -24,3 +24,7 @@ properties:
     description: |
       Consume the movement event so the desktop pointer does not move.
       Disable to emit arrow keys while the pointer keeps moving.
+  track-remainders:
+    type: boolean
+    description: |
+      Accepted for compatibility with ZMK's input processor entry macro.
