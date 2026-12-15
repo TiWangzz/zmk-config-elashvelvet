@@ -31,5 +31,9 @@ config ZMK_INPUT_PROCESSOR_XY_ARROW_SAVE_DELAY_MS
     default 1000
     help
       连续调整阈值时只落盘一次，避免频繁擦写 NVS。
-
+config ZMK_INPUT_PROCESSOR_XY_ARROW_TAP_COOLDOWN_MS
+    int "Minimum interval between two arrow taps (ms)"
+    default 30
+    help
+      两次方向键敲击之间的最小间隔，避免同一次移动刷出过高的连发频率。
 endif
