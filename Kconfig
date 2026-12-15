@@ -1,6 +1,8 @@
 config ZMK_INPUT_PROCESSOR_XY_ARROW
     bool "Pointing device XY movement to arrow keys"
     depends on ZMK_POINTING
+    # 只在中央端编译：peripheral 没有 ZMK 的 hid/endpoints 实现
+    depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
     default y
     help
       把指点设备（轨迹球）的 REL_X/REL_Y 位移累积到阈值后，
