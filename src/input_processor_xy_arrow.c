@@ -128,9 +128,13 @@ static int xy_arrow_handle_event(const struct device *dev, struct input_event *e
     switch (event->code) {
     case INPUT_REL_X:
         data->acc_x += event->value;
+        /* 吞掉位移：ZMK 的 layer override 会丢弃 STOP 返回值，
+         * 必须清零 value 才能确保鼠标指针不动 */
+        event->value = 0;
         break;
     case INPUT_REL_Y:
         data->acc_y += event->value;
+        event->value = 0;
         break;
     default:
         /* 滚轮等其他相对事件照常放行 */
