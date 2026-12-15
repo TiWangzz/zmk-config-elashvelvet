@@ -44,6 +44,22 @@
 };
 
 / {
+    /* 轨迹球位移 -> 方向键（阈值可用 &xy_arrow_threshold 动态调整） */
+    input_processors {
+        xy_arrow: xy_arrow {
+            compatible = "zmk,input-processor-xy-arrow";
+            #input-processor-cells = <0>;
+            release-delay-ms = <15>;
+            swallow-input;
+        };
+    };
+
+    behaviors {
+        xy_arrow_threshold: xy_arrow_threshold {
+            compatible = "zmk,behavior-xy-arrow-threshold";
+            #binding-cells = <1>;
+        };
+    };
     trackball_listener {
         status = "okay";
         compatible = "zmk,input-listener";
